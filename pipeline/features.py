@@ -20,6 +20,8 @@ import argparse
 import json
 from pathlib import Path
 
+from geometry import processed_size
+
 import numpy as np
 import pandas as pd
 

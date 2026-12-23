@@ -58,7 +58,25 @@ def click_rows(frame):
     Check yourself: why does the callback need to change a list defined outside it,
     and why can it append to `rows` without the `nonlocal` keyword?
     """
-    raise NotImplementedError("TODO: click_rows")
+    rows = []
+    shown = frame.copy()                          # draw on a copy, never on the original frame
+
+    def on_mouse(event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN:                     # left button pressed
+            rows.append(y)
+            cv2.line(shown, (0, y), (shown.shape[1] - 1, y), (0, 255, 255), 2)   # yellow line across
+            cv2.putText(shown, f"#{len(rows)} row {y}", (10, y - 6),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+
+    cv2.namedWindow("calibrate")
+    cv2.setMouseCallback("calibrate", on_mouse)       # pass the function itself, no ()
+    while True:
+        cv2.imshow("calibrate", shown)
+        key = cv2.waitKey(20) & 0xFF
+        if key in (13, 27):                    # Enter or Esc
+            break
+    cv2.destroyAllWindows()
+    return rows
 
 
 def fit(rows, distances):
@@ -75,7 +93,14 @@ def fit(rows, distances):
 
     Check yourself: why fit 1/Z instead of Z directly? (Hint: polyfit only fits straight lines.)
     """
-    raise NotImplementedError("TODO: fit")
+    y = np.array(rows, dtype=float)
+    inv_z = 1 / np.array(distances, dtype=float)
+    a, b = np.polyfit(y, inv_z, 1)       # x first, then y, then the degree
+    if a <= 0:
+        raise ValueError(f"Bad fit (slope {a:.3g}): check clicks and distances are paired correctly.")
+    k = 1 / a
+    y_horizon = -b / a
+    return float(k), float(y_horizon)
 
 
 def rms_error(rows, distances, k, y_horizon):
@@ -83,7 +108,9 @@ def rms_error(rows, distances, k, y_horizon):
 
     TODO: predicted = k / (np.array(rows) - y_horizon); return sqrt(mean((predicted - distances)**2))
     """
-    raise NotImplementedError("TODO: rms_error")
+    predicted = k / (np.array(rows, dtype=float) - y_horizon)
+    err = predicted - np.array(distances, dtype=float)
+    return float(np.sqrt(np.mean(err**2)))
 
 
 if __name__ == "__main__":

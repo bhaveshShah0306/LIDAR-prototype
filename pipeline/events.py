@@ -33,10 +33,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import geometry 
 from geometry import processed_size
+
 HORIZON_S = 2.0
-WIDTH = 1280
 EDGE_MARGIN = 0.03   # within 3% of the left/right/bottom image edge counts as "at the edge"
 BIG_H = 0.25         # box taller than 25% of the frame height counts as "big" (close)
 
@@ -50,13 +49,11 @@ def close_events(track):
     """Event A: times when the track was within its class's danger distance AND in the corridor.
 
     Returns an empty array until calibrated (dist_m is NaN, and NaN < x is False).
-
-    TODO:
-      1. limit = DANGER_DIST_M.get(track["class"].iloc[0], 4.0)     # unknown class -> 4 m
-      2. hit = (track["dist_m"] < limit) & track["in_corridor"]
-      3. return track.loc[hit, "t"].to_numpy()
     """
-    raise NotImplementedError("TODO: close_events")
+    limit = DANGER_DIST_M.get(track["class"].iloc[0], 4.0)
+    hit = (track["dist_m"] < limit) & track["in_corridor"]
+    return track.loc[hit, "t"].to_numpy()
+    
 
 
 def edge_events(track, frame_w, frame_h):
@@ -81,33 +78,27 @@ def edge_events(track, frame_w, frame_h):
 
 
 def label_track(track, frame_w, frame_h, horizon=HORIZON_S):
-    """0/1 Series (same index as `track`): is there a danger event between t and t + horizon?
-
-    TODO:
-      1. events = np.concatenate([close_events(track), edge_events(track, frame_w, frame_h)])
-      2. If there are no events: return pd.Series(0, index=track.index)
-      3. times = track["t"].to_numpy()
-         ahead = (events[None, :] >= times[:, None]) & (events[None, :] <= times[:, None] + horizon)
-         This is a (rows x events) True/False table, all pairs at once (broadcasting).
-         A row is positive if ANY event lies ahead of it:  label = ahead.any(axis=1)
-      4. return pd.Series(label.astype(int), index=track.index)
-
-    Check yourself: the label at time t uses data from AFTER t. Why is that fine for a LABEL,
-    but would be cheating if the same future data were used as a FEATURE?
+    """0/1 Series (same index as `track`): is there a danger event between 
+    t and t + horizon?
     """
-    raise NotImplementedError("TODO: label_track")
+    events = np.concatenate([close_events(track), edge_events(track, frame_w, frame_h)])
+    if len(events) == 0:
+        return pd.Series(0, index=track.index)          # no event: every row is label 0
+    times = track["t"].to_numpy()
+    ahead = (events[None, :] >= times[:, None]) & (events[None, :] <= times[:, None] + horizon)
+    label = ahead.any(axis=1)
+    return pd.Series(label.astype(int), index=track.index)
 
 
 def events(ride_dir):
     ride_dir = Path(ride_dir)
     meta = json.loads((ride_dir / "meta.json").read_text())
-    w, h = processed_size(meta)
-    frame_w, frame_h = (WIDTH, round(h * WIDTH / w)) if w > WIDTH else (w, h)
+    frame_w, frame_h = processed_size(meta)
 
     df = pd.read_parquet(ride_dir / "video_geometry.parquet").sort_values(["track_id", "frame"])
     calibrated = df["dist_m"].notna().any()
     df["label"] = (df.groupby("track_id", group_keys=False)
-                     .apply(lambda tr: label_track(tr, frame_w, frame_h)))
+                    .apply(lambda tr: label_track(tr, frame_w, frame_h)))
     df.to_parquet(ride_dir / "video_events.parquet", index=False)
 
     print(f"{len(df)} rows, {df['label'].sum()} positive ({df['label'].mean():.1%}).")
@@ -117,6 +108,8 @@ def events(ride_dir):
         print("NOTE: no calibration yet -> only events B (alongside) and C (bottom edge) were used.")
     print("Next: watch the positive moments and count how many are real close passes.")
 
+def one_track(tr):
+    return label_track(tr, frame_w, frame_h)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -114,6 +114,7 @@ def geometry(ride_dir):
     df["zone"] = zone_of(df["cx"], frame_w)
     df = add_ttc(df)
     df = add_distance(df, calib)
+    df = add_lateral(df, calib, frame_w)
 
     out = ride_dir / "video_geometry.parquet"
     df.to_parquet(out, index=False)
