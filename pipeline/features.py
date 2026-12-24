@@ -71,8 +71,10 @@ def add_features(df, frame_w, frame_h, fps=FPS, max_ttc=20.0):
 def features(ride_dir):
     ride_dir = Path(ride_dir)
     meta = json.loads((ride_dir / "meta.json").read_text())
-    w, h = meta["width"], meta["height"]
-    frame_w, frame_h = (WIDTH, round(h * WIDTH / w)) if w > WIDTH else (w, h)
+    # w, h = meta["width"], meta["height"]
+    # frame_w, frame_h = (WIDTH, round(h * WIDTH / w)) if w > WIDTH else (w, h)
+
+    frame_w, frame_h = processed_size(meta);
 
     src = ride_dir / "video_events.parquet"
     if not src.exists():                      # no label yet: events.py needs calibration

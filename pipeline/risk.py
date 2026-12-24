@@ -28,9 +28,12 @@ from pathlib import Path
 import pandas as pd
 
 from features import FEATURES
+from lightgbm import LGBMClassifier
 
 ROOT = Path(__file__).resolve().parent.parent
 RIDES, MODELS, RESULTS = ROOT / "data" / "rides", ROOT / "models", ROOT / "results"
+ZONES = ["RIGHT", "CENTRE", "LEFT"]
+CLASSES = ["car", "bus_truck", "two_wheeler", "auto_rickshaw", "person", "animal", "other"]
 
 
 def load_split(split):
@@ -43,7 +46,21 @@ def load_split(split):
       3. Make sure "zone" and "class" are category dtype AFTER concatenating
          (categories must be the same in train and test; pd.Categorical with fixed categories helps).
     """
-    raise NotImplementedError("TODO: load_split")
+    parts = []
+    for ride_dir in sorted(RIDES.iterdir()):
+        f = ride_dir / "video_features.parquet"                                  # the file features.py writes
+        meta_file = ride_dir / "meta.json"
+        if not (f.exists() and meta_file.exists()):
+            continue                                          # skip rides not processed yet
+        meta = json.loads(meta_file.read_text())
+        if meta.get("split") == split:
+            parts.append(pd.read_parquet(f))
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts, ignore_index=True)
+    df["zone"] = pd.Categorical(df["zone"], categories=ZONES)     # the zone constant
+    df["class"] = pd.Categorical(df["class"], categories=CLASSES)   # the class constant
+    return df
 
 
 def train(train_df):
@@ -57,7 +74,11 @@ def train(train_df):
 
     Check yourself: what does class_weight="balanced" do, and why do rare positives need it?
     """
-    raise NotImplementedError("TODO: train")
+
+    model = LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=15,
+                           class_weight="balanced", verbose=-1, random_state=0)
+    model.fit(train_df[FEATURES], train_df["label"])
+    return model
 
 
 def choose_threshold(model, val_df, min_recall=0.8):

@@ -32,8 +32,9 @@ Update the "Current state" section at the end of each working session.
 - The AI-Folds repo is parked: don't touch it.
 
 ## Project: Rear Alert (camera-only, AI-centred)
-Rear-facing phone camera on a Honda Activa 3G -> detect and track traffic behind -> left/right
-warning lights (drawn on screen; ESP32 LEDs optional).
+Rear-facing camera on a Honda Activa 3G (phone so far; a mounted dash cam from now on) -> detect
+and track traffic behind -> left/right warning lights (drawn on screen; ESP32 LEDs optional).
+The repo is named LIDAR-prototype, but there is no LIDAR: camera only.
 
 **Purpose:** cover the zone behind the rider that he can't see; warn when a vehicle in that
 frame comes close or closes in fast (centre vehicles included). Awareness aid, not full
@@ -89,22 +90,47 @@ Tools: `review.py`, `judge_alarms.py` (key-per-alarm verdicts into alarms_tally.
   so TTC alone over-warns. Class matters: 7/10 real alarms were two-wheelers; cars + autos gave
   10/15 artefacts. Conclusion: several weak signals -> learned model (AI #2), not more hand rules.
 
-## Current state (update every session)
-- Last commits: rules.py frame definitions; horizon and collision markers on the processed
-  video; `add_lateral` in geometry.py; features on a fake ride.
-- Written and working: geometry.py, rules.py, features.py.
-- Design finalized but functions still TODO (`raise NotImplementedError`):
-  events.py (`close_events`, `edge_events`, `label_track`), calibrate.py (`click_rows`, `fit`,
-  `rms_error`), risk.py (all). looming.py is an optional extra, also TODO.
-- **Next:**
-  1. Write events.py `edge_events` + `label_track` (B and C need no calibration) and test on
-     2026-11-20_1; `close_events` (A) can be written now and starts finding events after calibration.
-  2. Write calibrate.py `fit` + `rms_error` (testable with made-up numbers) and `click_rows`.
-     Field: measure camera height (tape, scooter upright); marks at 3, 5, 8, 12, 20 m;
-     rms_error_m < 0.5 m. Then re-run geometry.py and events.py.
-  3. Record 2-3 more landscape rides (same mount, stabilisation off, 1x lens).
-  4. features.py on real rides -> risk.py: LightGBM vs rule on a held-out ride
-     (precision, recall, false alarms/min, warning lead time).
-- Open: check rider person boxes; 4 unchecked empty frames; `pipeline/judge_alarms.py` is not in
-  the repo yet (re-create it if needed).
+## Collaboration
+- A senior team lead has the repo, liked the project, and will contribute as a developer:
+  looking for misfits and gaps. Personal project: work via branches + pull requests and
+  issues; Bhavesh reviews and merges. CONTRIBUTING.md is their entry point.
+- Teaching mode applies to Bhavesh only. When Bhavesh asks about a collaborator's change,
+  explain it (what, why, how to test) rather than rewriting it.
+- Data and model weights are not in git: share privately (never public, faces/plates unblurred).
+
+## Current state (update every session) - last update 2026-12-24
+- **Written and working:** geometry.py (with `add_lateral`), rules.py, events.py (A/B/C,
+  `label_track`), features.py (`processed_size`), **calibrate.py** (`fit`, `rms_error`,
+  `click_rows`; tested on made-up numbers: fit -> (2000, 300), rms 0 / 0.5 / 0.707).
+  Do NOT run calibrate.py's `__main__` on hand-held rides: it writes data/calibration.json,
+  which geometry.py then uses.
+- **risk.py:** `load_split` done (fixed `ZONES`/`CLASSES` category lists: data-derived lists gave
+  different codes per ride), `train` done (LGBM 300 trees, lr 0.05, 15 leaves, balanced).
+  TODO: `choose_threshold`, `evaluate`, `rule_alerts`, saving in `__main__`.
+  No val ride exists: stopgap = time split of the train ride (last 25% as val) until dash cam rides.
+- **Feature data (hand-held, code test only):** 2026-11-12_1 = train (13010 rows, 15.4% positive,
+  804 tracks; detector v2 saw 206 of its frames), 2026-11-20_1 = test (9340 rows, 16.6%).
+- **First model, train ride, split-count importance:** age_s, aspect, h_frac top; ttc_s/ttc_1s
+  low; 4 calibration features 0 (all NaN). Hypothesis to test: the label window [t, t+2 s]
+  includes the present, so the model may learn "event now" (big, cut-off boxes) rather than
+  "event soon". Pending checks: gain importance; share of positives with h_frac > 0.25.
+  `evaluate` must report warning lead time.
+- Feature idea: `ttc_1s = inf` mixes "too new to measure" and "not closing".
+- **Dash cam arrived (~2026-12-08).** Settings: eco/auto power-off/parking mode OFF, continuous
+  SD recording, 1080p 30 fps, mirror/flip OFF, audio off. Make/model/FOV: not recorded yet.
+  Mount: rear cowl, centre line, rigid bracket, marked position (not handlebar or seat - the
+  Activa seat lifts). Keep plate and tail light clear; check grab rail/body in frame.
+  Mirror test: walk past on the rider's RIGHT; unflipped -> you appear on image LEFT.
+- **Next (this week, no dash cam needed):** risk.py `choose_threshold`, `evaluate`, `rule_alerts`.
+- **Next (week of 2026-12-28): calibrate, then train on dash cam data.** Mirror test -> FOV and
+  distortion check (undistort first if strongly wide-angle) -> mount -> calibration video: tape
+  at 3, 5, 8, 12, 20 m + camera height, RMS < 0.5 m (re-calibrate if the mount moves) ->
+  re-run geometry (A + corridor come alive) -> 3+ rides (train/val/test by ride) -> detector
+  check on dash cam frames (v3 if needed) -> rules baseline + judging -> events -> features ->
+  risk: LightGBM vs rule on the held-out ride (precision, recall, false alarms/min, lead time).
+- **Small open fixes:** events.py `include_groups=False` not applied yet (FutureWarning);
+  calibrate.py docstring still says tape at 2/4/6/10 m; features.py: delete commented old lines
+  and unused `WIDTH`; `pipeline/fit_demo.py` untracked (keep as a learning note or delete).
+- Open: `pipeline/judge_alarms.py` not in the repo (needed to reproduce the 32%); check rider
+  person boxes; 4 unchecked empty frames.
 - Parked next project: Visual Quality-Inspection Copilot (separate repo, not started).
